@@ -28,6 +28,8 @@
   function showManualFallback() {
     var root = document.getElementById('app');
     if (!root || window.__PHARMTRAINER_BOOTED__) return;
+    var splash = document.getElementById('pt-splash');
+    if (splash) splash.remove();
     root.innerHTML =
       '<main class="page-shell"><section class="card" style="text-align:center;">' +
       '<h2 class="section-title">تعذّر تحميل التطبيق من الكاش</h2>' +

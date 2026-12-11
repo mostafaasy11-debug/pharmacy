@@ -28,7 +28,7 @@ export function showToast(message, opts = {}) {
   setTimeout(() => el.remove(), 4500);
 }
 
-export function renderShell({ route, contentHtml, memoryMode, updateReady, theme }) {
+export function renderShell({ route, contentHtml, memoryMode, updateReady, theme, syncingCatalog = false }) {
   const lang = getLang();
   const tabs = [
     { id: 'home', label: t('nav.home'), icon: ICONS.home },
@@ -57,6 +57,7 @@ export function renderShell({ route, contentHtml, memoryMode, updateReady, theme
 
       ${memoryMode ? `<div class="banner banner-warn" role="alert">${t('storage.fallbackBanner')}</div>` : ''}
       ${updateReady ? `<div class="banner banner-info"><span>${t('storage.updateReady')}</span><button class="btn btn-primary btn-sm" id="apply-update" type="button">${t('storage.updateNow')}</button></div>` : ''}
+      <div id="pt-sync-slot">${syncingCatalog ? `<div class="banner banner-info" role="status"><span class="inline-spinner" aria-hidden="true"></span><span>${t('storage.syncingCatalog')}</span></div>` : ''}</div>
 
       <div id="view-slot">${contentHtml}</div>
     </main>

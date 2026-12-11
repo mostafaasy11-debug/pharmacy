@@ -13,9 +13,42 @@ import { rekeyVariantsIfNeeded, syncDrugsStoreIfNeeded, invalidateLibraryCache }
 import { seedHostedCatalogsIfNeeded } from './services/importService.js';
 import { t, getLang, toggleLang, applyLangToDocument } from './ui/i18n/i18n.js';
 
-const state = { route: 'home', theme: 'light', updateReady: false, waitingWorker: null, applyingUpdate: false };
+const state = { route: 'home', theme: 'light', updateReady: false, waitingWorker: null, applyingUpdate: false, syncingCatalog: false };
 let prevRenderedRoute = 'home';
 let renderSeq = 0;
+
+function readFastTheme() {
+  try {
+    const saved = localStorage.getItem('pt_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {}
+  return 'light';
+}
+
+function writeFastTheme(theme) {
+  try { localStorage.setItem('pt_theme', theme); } catch {}
+}
+
+function dismissSplash() {
+  const splash = document.getElementById('pt-splash');
+  if (!splash || splash.dataset.dismissed) return;
+  splash.dataset.dismissed = '1';
+  splash.classList.add('is-hidden');
+  setTimeout(() => {
+    splash.remove();
+    document.getElementById('pt-splash-style')?.remove();
+  }, 200);
+}
+
+function setSyncingCatalog(active) {
+  if (state.syncingCatalog === active) return;
+  state.syncingCatalog = active;
+  const slot = document.getElementById('pt-sync-slot');
+  if (!slot) return;
+  slot.innerHTML = active
+    ? `<div class="banner banner-info" role="status"><span class="inline-spinner" aria-hidden="true"></span><span>${t('storage.syncingCatalog')}</span></div>`
+    : '';
+}
 
 function getRouteFromHash() {
   const raw = (location.hash || '#home').replace(/^#/, '');
@@ -27,6 +60,24 @@ function applyTheme(theme) {
   state.theme = theme;
   document.documentElement.setAttribute('data-theme', theme);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0A1110' : '#0E7C72');
+  writeFastTheme(theme);
+}
+
+function renderImmediateShell() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  const skel = `
+    <div class="boot-skeleton" style="margin:0;padding:0;">
+      <div class="skeleton-box" style="height:124px;margin-bottom:12px;"></div>
+      <div class="skeleton-box" style="height:84px;margin-bottom:12px;"></div>
+      <div class="skeleton-box" style="height:84px;"></div>
+    </div>`;
+  root.innerHTML = renderShell({
+    route: state.route, contentHtml: skel, memoryMode: false, updateReady: state.updateReady, theme: state.theme, syncingCatalog: state.syncingCatalog
+  });
+  bindGlobalEvents();
+  /** @type {any} */ (window).__markPharmTrainerBooted?.();
+  dismissSplash();
 }
 
 async function render() {
@@ -66,15 +117,17 @@ async function render() {
     if (seq !== renderSeq) return;
 
     root.innerHTML = renderShell({
-      route: state.route, contentHtml, memoryMode: isMemoryMode(), updateReady: state.updateReady, theme: state.theme
+      route: state.route, contentHtml, memoryMode: isMemoryMode(), updateReady: state.updateReady, theme: state.theme, syncingCatalog: state.syncingCatalog
     });
 
     bindGlobalEvents();
     if (bindView) bindView();
     /** @type {any} */ (window).__markPharmTrainerBooted?.();
+    dismissSplash();
   } catch (err) {
     if (seq !== renderSeq) return;
     /** @type {any} */ (window).__markPharmTrainerBooted?.();
+    dismissSplash();
     root.innerHTML = `<main class="page-shell"><section class="card"><h2 class="section-title">${t('common.errorTitle')}</h2><button class="btn btn-primary" id="btn-recover" type="button">${t('common.errorRecover')}</button></section></main>`;
     document.getElementById('btn-recover')?.addEventListener('click', () => render());
   }
@@ -136,20 +189,53 @@ function registerSW() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (state.applyingUpdate) location.reload(); });
 }
 
+function isMidInteractiveSession() {
+  return Boolean(
+    document.querySelector('[data-mcq-opt]') ||
+    document.getElementById('quiz-feedback-card') ||
+    document.getElementById('flashcard-surface')
+  );
+}
+
+async function runBackgroundCatalogSync() {
+  try {
+    const res = await seedHostedCatalogsIfNeeded({
+      onSyncStart: () => setSyncingCatalog(true)
+    });
+    const rekey = await rekeyVariantsIfNeeded().catch(() => ({ changed: 0 }));
+    const drugsMirrorVer = Number(await getSetting('drugsMirrorSyncedVer', 0)) || 0;
+    if (res?.seeded || rekey.changed > 0 || drugsMirrorVer < 2) {
+      invalidateLibraryCache();
+      await syncDrugsStoreIfNeeded().catch(() => {});
+      await setSetting('drugsMirrorSyncedVer', 2).catch(() => {});
+    }
+    setSyncingCatalog(false);
+    if ((res?.seeded || rekey.changed > 0) && !isMidInteractiveSession()) {
+      await render();
+    }
+  } catch {
+    setSyncingCatalog(false);
+  }
+}
+
 async function boot() {
   applyLangToDocument(getLang());
-  await initDatabase();
-  // Core modules loaded & IndexedDB opened; prevent 2.5s bootGuard recovery from interrupting first-run seeding
-  /** @type {any} */ (window).__markPharmTrainerBooted?.();
-  await seedHostedCatalogsIfNeeded().catch(() => {});
-  invalidateLibraryCache();
-  await rekeyVariantsIfNeeded().catch(() => {});
-  await syncDrugsStoreIfNeeded().catch(() => {});
-  applyTheme(await getSetting('theme', 'light'));
+  applyTheme(readFastTheme());
   state.route = getRouteFromHash();
   window.addEventListener('hashchange', () => { state.route = getRouteFromHash(); render(); });
+  // Paint the interactive app shell immediately (zero IndexedDB or network wait)
+  renderImmediateShell();
   registerSW();
+
+  await initDatabase();
+  const savedTheme = await getSetting('theme', state.theme);
+  if (savedTheme && savedTheme !== state.theme) applyTheme(savedTheme);
+
+  // Render active route immediately from local IndexedDB
   await render();
+
+  // Seed/update hosted catalogs & run maintenance non-blocking in the background
+  runBackgroundCatalogSync();
 }
 
 boot();

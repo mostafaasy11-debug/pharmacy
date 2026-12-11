@@ -16,15 +16,28 @@
   <link rel="stylesheet" href="./src/ui/styles/tokens.css" />
   <link rel="stylesheet" href="./src/ui/styles/base.css" />
   <link rel="stylesheet" href="./src/ui/styles/components.css" />
+  <style id="pt-splash-style">
+    #pt-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#F5F8F7;color:#0F1B19;font-family:"SF Arabic","Segoe UI",Tahoma,system-ui,sans-serif;transition:opacity 180ms ease}
+    #pt-splash.is-hidden{opacity:0;pointer-events:none}
+    .pt-splash-mark{width:64px;height:64px;border-radius:18px;background:#0E7C72;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(14,124,114,.22)}
+    .pt-splash-title{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+    .pt-splash-sub{margin:0;font-size:13px;color:#5A6B67;font-family:Inter,system-ui,sans-serif}
+    .pt-splash-spin{width:22px;height:22px;border-radius:50%;border:2.5px solid #DDE6E4;border-top-color:#0E7C72;animation:pt-spin .75s linear infinite;margin-top:4px}
+    @keyframes pt-spin{to{transform:rotate(360deg)}}
+    @media(prefers-color-scheme:dark){#pt-splash{background:#0A1110;color:#E9F2F0}.pt-splash-sub{color:#8A9D99}.pt-splash-spin{border-color:#243532;border-top-color:#2FBFB0}}
+    @media(prefers-reduced-motion:reduce){.pt-splash-spin{animation:none}}
+  </style>
 </head>
 <body>
-  <div id="app" class="app-root">
-    <div class="boot-skeleton">
-      <div class="skeleton-box" style="height:48px;width:60%;margin-bottom:16px;"></div>
-      <div class="skeleton-box" style="height:140px;margin-bottom:12px;"></div>
-      <div class="skeleton-box" style="height:88px;"></div>
+  <div id="pt-splash" role="status" aria-label="جارٍ تحميل مدرّب الأدوية">
+    <div class="pt-splash-mark" aria-hidden="true">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>
     </div>
+    <p class="pt-splash-title">مدرّب الأدوية</p>
+    <p class="pt-splash-sub">PharmTrainer</p>
+    <div class="pt-splash-spin" aria-hidden="true"></div>
   </div>
+  <div id="app" class="app-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
   <script src="./src/bootGuard.js"></script>
   <script type="module" src="./src/main.js"></script>

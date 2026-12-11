@@ -973,5 +973,127 @@ await test('Quiz modes: generic_equivalents & therapeutic_alternatives start ses
   ok(attempts.some((a) => a.facet === 'alternatives'));
 });
 
+await test('Hosted catalogs v2 auto-resync: fixes misclassified MED_ items, keeps multi-SKU drugs, and preserves bookmarks/notes & manual items', async () => {
+  // 1) Simulate a v1 phone IndexedDB where MED_2800/MED_2801 ended up misclassified under cosmetics
+  //    and settings already had matching hashes (from v1 seed version) + a manual drug + bookmark/note.
+  const medJson = JSON.stringify([
+    {
+      'Medicine ID': 'MED_2800',
+      'Brand Name': 'Acetylcysteine',
+      Strength: '200 mg',
+      'Dosage Form': 'Sachets',
+      'Active Ingredient': 'Acetylcysteine',
+      'Drug Class': 'Mucolytic',
+      Category: 'Respiratory',
+      'Pharmacist Counseling Tip': 'Dissolve in water',
+      'Image Filename': 'MED_2800.webp'
+    },
+    {
+      'Medicine ID': 'MED_2801',
+      'Brand Name': 'Acetylcysteine',
+      Strength: '600 mg',
+      'Dosage Form': 'Sachets',
+      'Active Ingredient': 'Acetylcysteine',
+      'Drug Class': 'Mucolytic',
+      Category: 'Respiratory',
+      'Pharmacist Counseling Tip': 'Take once daily',
+      'Image Filename': 'MED_2801.webp'
+    },
+    {
+      'Medicine ID': 'MED_2802',
+      'Brand Name': 'Acetylcysteine',
+      Strength: '600 mg',
+      'Dosage Form': 'Sachets',
+      'Active Ingredient': 'Acetylcysteine',
+      'Drug Class': 'Mucolytic',
+      Category: 'Respiratory',
+      'Image Filename': 'MED_2802.webp'
+    }
+  ]);
+  const cosJson = JSON.stringify([
+    {
+      'Product ID': 'COS_001',
+      Brand: 'Vichy',
+      'Sub-Line': 'Mineral 89',
+      'Product Name': 'Mineral 89 Booster',
+      'Size / Pack': '50 ml',
+      'Dosage Form': 'Serum',
+      Category: 'Skin Care',
+      'Target Skin / Hair Type': 'All Skin Types',
+      'Key Active Ingredients': 'Hyaluronic Acid',
+      'Primary Indication / Use': 'Hydration',
+      'Pharmacist Counseling Tip': 'Apply AM/PM',
+      'Image Filename': 'COS_001.webp',
+      'Manufacturer / Origin': 'France',
+      Batch: 'C1'
+    }
+  ]);
+
+  // Seed corrupted v1 state directly (MED_2800 stored as cosmetic with bookmark & note, plus a manual drug)
+  const manualRes = await saveVariant(drug({ brandName: 'MyCustomDrug', brandCode: 'CUST_1' }));
+  ok(manualRes.ok);
+  const corruptPlan = {
+    mode: 'merge',
+    kind: 'catalog',
+    newBrands: [{ name: 'Acetylcysteine', nameKey: 'acetylcysteine', brandCode: 'MED_2800' }],
+    newVariants: [{
+      rowNum: 2,
+      brandName: 'Acetylcysteine',
+      brandKey: 'acetylcysteine',
+      brandCode: 'MED_2800',
+      strength: '200 mg',
+      dosageForm: 'Sachets',
+      activeIngredient: 'Acetylcysteine',
+      category: 'cosmetic',
+      dedupeKey: 'acetylcysteine|200mg|sachets'
+    }],
+    enrichments: [],
+    conflicts: [],
+    duplicatesSkipped: 0,
+    rejected: [],
+    convertedEmptyCount: 0,
+    unmatchedImages: []
+  };
+  await commitImportPlan(corruptPlan, new Map(), new Set());
+  const beforeItems = (await getEnrichedLibrary()).items;
+  const corruptMed = beforeItems.find((i) => i.brandCode === 'MED_2800');
+  ok(corruptMed && corruptMed.category === 'cosmetic');
+  await toggleVariantBookmark(corruptMed.id);
+  await saveVariantNote(corruptMed.id, 'Important respiratory note');
+
+  // Force v1 seed version in settings so auto-resync triggers even if hashes match
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('medicines.json')) return new Response(medJson, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (u.includes('cosmetics.json')) return new Response(cosJson, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response('Not found', { status: 404 });
+  };
+
+  const res = await seedHostedCatalogsIfNeeded({ fetchFn: mockFetch });
+  ok(res.ok && res.seeded === true && res.added === 4, `expected 4 freshly synced items, got ${JSON.stringify(res)}`);
+
+  const afterItems = (await getEnrichedLibrary()).items;
+  const drugs = afterItems.filter((i) => i.category === 'drug');
+  const cosmetics = afterItems.filter((i) => i.category === 'cosmetic');
+  eq(drugs.length, 4); // 3 hosted MED_2800..2802 + 1 manual MyCustomDrug
+  eq(cosmetics.length, 1); // 1 hosted COS_001
+  ok(drugs.every((d) => !String(d.brandCode || '').startsWith('COS_')));
+  ok(cosmetics.every((c) => !String(c.brandCode || '').startsWith('MED_')));
+  ok(drugs.some((d) => d.brandCode === 'MED_2800'));
+  ok(drugs.some((d) => d.brandCode === 'MED_2801'));
+  ok(drugs.some((d) => d.brandCode === 'MED_2802'));
+  ok(drugs.some((d) => d.brandName === 'MyCustomDrug'));
+
+  // Preserved user bookmark, note, and variant ID across resync
+  const fixed2800 = drugs.find((d) => d.brandCode === 'MED_2800');
+  eq(fixed2800.id, corruptMed.id);
+  eq(fixed2800.bookmarked, true);
+  eq(fixed2800.notes, 'Important respiratory note');
+
+  // Subsequent boot skips resync cleanly
+  const res2 = await seedHostedCatalogsIfNeeded({ fetchFn: mockFetch });
+  ok(res2.ok && res2.seeded === false && res2.added === 0);
+});
+
 console.log(`\nServices: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

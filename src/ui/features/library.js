@@ -638,14 +638,33 @@ export async function renderLibraryView(onRerender) {
     libState.cosmeticBrand = '';
   }
 
-  const scopedItems = items.filter((i) => (i.category || 'drug') === libState.category);
+  let drugTotal = 0;
+  let cosmeticTotal = 0;
+  const scopedItems = [];
+  const broadCatCounts = new Map();
+  let bookmarkedCount = 0;
+  let fridgeCount = 0;
+  let incompleteCount = 0;
+  let fixCount = 0;
+  for (const item of items) {
+    const cat = item.category || 'drug';
+    if (cat === 'cosmetic') cosmeticTotal++;
+    else drugTotal++;
+    if (cat !== libState.category) continue;
+    scopedItems.push(item);
+    if (item.broadCategory) broadCatCounts.set(item.broadCategory, (broadCatCounts.get(item.broadCategory) || 0) + 1);
+    if (item.bookmarked) bookmarkedCount++;
+    if (item.refrigerated) fridgeCount++;
+    if (item.missing.length > 0) incompleteCount++;
+    if (needsImageFix(item)) fixCount++;
+  }
+
   const cosmeticBrands = isCosmetic ? getCosmeticBrandCounts(scopedItems) : [];
   if (isCosmetic && libState.cosmeticBrand && !cosmeticBrands.some((b) => b.brand === libState.cosmeticBrand)) {
     libState.cosmeticBrand = '';
   }
   const cosmeticCategories = isCosmetic ? getCosmeticCategoryCounts(scopedItems, libState.cosmeticBrand) : [];
 
-  const fixCount = scopedItems.filter((i) => needsImageFix(i)).length;
   let currentList = filterLibraryItems(items, libState);
   let renderedCount = Math.min(PAGE_SIZE, currentList.length);
 
@@ -654,8 +673,8 @@ export async function renderLibraryView(onRerender) {
 
   const html = `
     <div class="seg-tabs">
-      <button class="seg-btn ${libState.category === 'drug' ? 'active' : ''}" data-cat="drug" type="button">${escapeHtml(t('library.drugsTab', { count: items.filter((i) => (i.category || 'drug') === 'drug').length }))}</button>
-      <button class="seg-btn ${libState.category === 'cosmetic' ? 'active' : ''}" data-cat="cosmetic" type="button">${escapeHtml(t('library.cosmeticsTab', { count: items.filter((i) => i.category === 'cosmetic').length }))}</button>
+      <button class="seg-btn ${libState.category === 'drug' ? 'active' : ''}" data-cat="drug" type="button">${escapeHtml(t('library.drugsTab', { count: drugTotal }))}</button>
+      <button class="seg-btn ${libState.category === 'cosmetic' ? 'active' : ''}" data-cat="cosmetic" type="button">${escapeHtml(t('library.cosmeticsTab', { count: cosmeticTotal }))}</button>
     </div>
     <div class="search-bar">
       <input class="input" id="lib-search" type="search" autocomplete="off" value="${escapeHtml(libState.query)}" placeholder="${escapeHtml(t('library.searchPlaceholder'))}" />
@@ -680,7 +699,7 @@ export async function renderLibraryView(onRerender) {
       <select class="input" id="lib-broad-cat" aria-label="${escapeHtml(t('library.broadCatAria'))}">
         <option value="">${escapeHtml(t('library.allBroadCategories', { count: scopedItems.length }))}</option>
         ${BROAD_CATEGORIES.map((bc) => {
-          const cnt = scopedItems.filter((i) => i.broadCategory === bc).length;
+          const cnt = broadCatCounts.get(bc) || 0;
           return `<option value="${escapeHtml(bc)}" ${libState.broadCategory === bc ? 'selected' : ''}>${escapeHtml(bc)} (${cnt})</option>`;
         }).join('')}
       </select>
@@ -688,9 +707,9 @@ export async function renderLibraryView(onRerender) {
 
     <div class="filter-row">
       <button class="filter-chip ${libState.filter === 'all' ? 'active' : ''}" data-filter="all" type="button">${escapeHtml(t('library.filterAll', { count: scopedItems.length }))}</button>
-      <button class="filter-chip ${libState.filter === 'bookmarked' ? 'active' : ''}" data-filter="bookmarked" type="button">${escapeHtml(t('library.filterBookmarked', { count: scopedItems.filter((i) => i.bookmarked).length }))}</button>
-      <button class="filter-chip ${libState.filter === 'fridge' ? 'active' : ''}" data-filter="fridge" type="button">${escapeHtml(t('library.filterFridge', { count: scopedItems.filter((i) => i.refrigerated).length }))}</button>
-      <button class="filter-chip ${libState.filter === 'incomplete' ? 'active' : ''}" data-filter="incomplete" type="button">${escapeHtml(t('library.filterIncomplete', { count: scopedItems.filter((i) => i.missing.length > 0).length }))}</button>
+      <button class="filter-chip ${libState.filter === 'bookmarked' ? 'active' : ''}" data-filter="bookmarked" type="button">${escapeHtml(t('library.filterBookmarked', { count: bookmarkedCount }))}</button>
+      <button class="filter-chip ${libState.filter === 'fridge' ? 'active' : ''}" data-filter="fridge" type="button">${escapeHtml(t('library.filterFridge', { count: fridgeCount }))}</button>
+      <button class="filter-chip ${libState.filter === 'incomplete' ? 'active' : ''}" data-filter="incomplete" type="button">${escapeHtml(t('library.filterIncomplete', { count: incompleteCount }))}</button>
       <button class="filter-chip ${libState.filter === 'images_to_fix' ? 'active' : ''}" data-filter="images_to_fix" type="button">${escapeHtml(t('library.filterImagesToFix', { count: fixCount }))}</button>
     </div>
 

@@ -334,6 +334,7 @@ export async function commitImportPlan(plan, imageFiles, acceptedConflictRows = 
   ]);
 
   const brandMap = new Map(brands.filter((b) => !b.deletedAt).map((b) => [b.nameKey, b]));
+  const allBrandByKey = new Map(brands.map((b) => [b.nameKey, b]));
   const brandById = new Map(brands.map((b) => [b.id, b]));
   const variantById = new Map(variants.map((v) => [v.id, v]));
   const classMap = new Map(classes.map((c) => [c.labelKey, c]));
@@ -473,6 +474,8 @@ export async function commitImportPlan(plan, imageFiles, acceptedConflictRows = 
       category: variant.category || 'drug',
       refrigerated: Boolean(variant.refrigerated),
       forceComplete: Boolean(variant.forceComplete),
+      bookmarked: Boolean(variant.bookmarked),
+      ...(variant.notes ? { notes: variant.notes } : {}),
       ...(variant.imageId ? { imageId: variant.imageId } : {}),
       ...(variant.imageFilename ? { imageFilename: variant.imageFilename } : {}),
       ...(variant.imageStatus ? { imageStatus: variant.imageStatus } : {}),
@@ -491,31 +494,38 @@ export async function commitImportPlan(plan, imageFiles, acceptedConflictRows = 
 
   for (const nb of plan.newBrands) {
     if (!brandMap.has(nb.nameKey)) {
+      const deadBrand = allBrandByKey.get(nb.nameKey);
       const rec = {
-        id: generateId(),
+        id: deadBrand ? deadBrand.id : generateId(),
         name: nb.name,
         nameKey: nb.nameKey,
         ...(nb.brandCode ? { brandCode: nb.brandCode } : {}),
         ...(nb.cosmeticBrand ? { cosmeticBrand: nb.cosmeticBrand } : {}),
-        createdAt: now,
+        createdAt: deadBrand?.createdAt || now,
         updatedAt: now
       };
       brandMap.set(nb.nameKey, rec);
+      allBrandByKey.set(nb.nameKey, rec);
       brandById.set(rec.id, rec);
       ops.push({ store: 'brands', op: 'put', value: rec });
     }
   }
 
+  const preservedByCode = /** @type {Map<string, any> | undefined} */ (opts.preservedByCode);
+  const preservedByKey = /** @type {Map<string, any> | undefined} */ (opts.preservedByKey);
+  const usedPreservedIds = new Set(variantById.keys());
+
   for (const nv of plan.newVariants) {
-    const bKey = buildScopedBrandKey(nv.brandName, nv.category, nv.cosmeticBrand);
-    const brand = brandMap.get(bKey) || brandMap.get(buildScopedBrandKey(nv.brandName, 'drug'));
+    const nvCat = nv.category || 'drug';
+    const bKey = nv.brandKey || buildScopedBrandKey(nv.brandName, nvCat, nv.cosmeticBrand);
+    const brand = brandMap.get(bKey) || (nvCat === 'drug' ? brandMap.get(buildScopedBrandKey(nv.brandName, 'drug')) : undefined);
     if (!brand) continue;
     const drugClassId = ensureTax('drugClasses', classMap, classById, nv.drugClass);
     const indicationId = ensureTax('indications', indMap, indById, nv.indication);
     const imageId = resolveImageIdFromFilename(nv.imageFilename);
     const fnameNorm = nv.imageFilename ? (String(nv.imageFilename).replace(/\\/g, '/').split('/').pop() || '').trim() : undefined;
     const resolvedBroad = resolveBroadCategory({
-      category: nv.category || 'drug',
+      category: nvCat,
       broadCategory: nv.broadCategory,
       drugClassLabel: nv.drugClass,
       targetType: nv.targetType,
@@ -523,10 +533,15 @@ export async function commitImportPlan(plan, imageFiles, acceptedConflictRows = 
       indicationLabel: nv.indication,
       activeIngredient: nv.activeIngredient
     });
+    const normCode = nv.brandCode ? normalizeText(nv.brandCode) : '';
+    const preserved = (normCode && preservedByCode?.get(normCode)) || preservedByKey?.get(nv.dedupeKey) || null;
+    const reusedId = preserved?.id && !usedPreservedIds.has(preserved.id) ? preserved.id : generateId();
+    usedPreservedIds.add(reusedId);
+    const finalImageId = imageId || preserved?.imageId;
     const variant = {
-      id: generateId(),
+      id: reusedId,
       brandId: brand.id,
-      category: nv.category || 'drug',
+      category: nvCat,
       ...(nv.brandCode ? { brandCode: nv.brandCode } : {}),
       ...(nv.cosmeticBrand ? { cosmeticBrand: nv.cosmeticBrand } : {}),
       ...(nv.subLine ? { subLine: nv.subLine } : {}),
@@ -540,14 +555,22 @@ export async function commitImportPlan(plan, imageFiles, acceptedConflictRows = 
       ...(nv.counselingTip ? { counselingTip: nv.counselingTip } : {}),
       ...(nv.manufacturer ? { manufacturer: nv.manufacturer } : {}),
       ...(nv.batch ? { batch: nv.batch } : {}),
-      ...(imageId ? { imageId } : {}),
+      ...(finalImageId ? { imageId: finalImageId } : {}),
       ...(fnameNorm ? { imageFilename: fnameNorm } : {}),
-      ...(imageId ? { imageStatus: 'ok', aiImageStatus: 'unchecked' } : {}),
-      ...(nv.forceComplete ? { forceComplete: true } : {}),
+      ...(preserved?.imageStatus ? { imageStatus: preserved.imageStatus } : (finalImageId ? { imageStatus: 'ok' } : {})),
+      ...(preserved?.flagReason ? { flagReason: preserved.flagReason } : {}),
+      ...(preserved?.aiImageStatus ? { aiImageStatus: preserved.aiImageStatus } : (finalImageId ? { aiImageStatus: 'unchecked' } : {})),
+      ...(preserved?.aiConfidence !== undefined && preserved?.aiConfidence !== null ? { aiConfidence: preserved.aiConfidence } : {}),
+      ...(preserved?.aiDetectedText ? { aiDetectedText: preserved.aiDetectedText } : {}),
+      ...(preserved?.aiReason ? { aiReason: preserved.aiReason } : {}),
+      ...(preserved?.aiAuditedAt ? { aiAuditedAt: preserved.aiAuditedAt } : {}),
+      ...(nv.forceComplete || preserved?.forceComplete ? { forceComplete: true } : {}),
+      ...(preserved?.bookmarked ? { bookmarked: true } : {}),
+      ...(preserved?.notes ? { notes: preserved.notes } : {}),
       refrigerated: Boolean(nv.refrigerated),
       source: 'import',
       activeDedupeKey: nv.dedupeKey,
-      createdAt: now,
+      createdAt: preserved?.createdAt || now,
       updatedAt: now
     };
     variantById.set(variant.id, variant);
@@ -686,17 +709,28 @@ export async function cleanOrphanImages() {
   return { ok: true, removed: orphanImages.length };
 }
 
+export const HOSTED_CATALOG_SEED_VERSION = 2; // v2: strict drug/cosmetic lock + multi-SKU MED_ IDs + clean resync of v1 IndexedDB
+const HOSTED_SEED_VERSION_KEY = 'hostedCatalogSeedVersion';
+
 export const HOSTED_CATALOG_SOURCES = [
   { key: 'medicines', url: './data/medicines.json', defaultCategory: 'drug', settingKey: 'hostedMedicinesHash' },
   { key: 'cosmetics', url: './data/cosmetics.json', defaultCategory: 'cosmetic', settingKey: 'hostedCosmeticsHash' }
 ];
+
+function isMisclassifiedHostedVariant(v) {
+  const code = String(v?.brandCode || '').trim();
+  const cat = v?.category || 'drug';
+  if (/^med[-_]/i.test(code) && cat !== 'drug') return true;
+  if (/^cos[-_]/i.test(code) && cat !== 'cosmetic') return true;
+  return false;
+}
 
 /** @type {Promise<any> | null} */
 let inFlightHostedSeed = null;
 
 /**
  * Automatically seed `./data/medicines.json` and `./data/cosmetics.json` when hosted statically.
- * Fails silently if files return 404 or offline. Tracks content hash per dataset in `settings`.
+ * Fails silently if files return 404 or offline. Tracks content hash & seed version in `settings`.
  * @param {{ force?: boolean, fetchFn?: typeof fetch }} [opts]
  */
 export async function seedHostedCatalogsIfNeeded(opts = {}) {
@@ -706,21 +740,27 @@ export async function seedHostedCatalogsIfNeeded(opts = {}) {
     const fetcher = opts.fetchFn || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
     if (!fetcher) return { ok: true, seeded: false, added: 0, enriched: 0, sources: [] };
 
-    const existingVariants = await getAll('variants');
+    const [existingBrands, existingVariants, prevSeedVerRaw] = await Promise.all([
+      getAll('brands'),
+      getAll('variants'),
+      getSetting(HOSTED_SEED_VERSION_KEY, 1)
+    ]);
+    const prevSeedVersion = Number(prevSeedVerRaw) || 1;
+    const needsVersionResync = prevSeedVersion < HOSTED_CATALOG_SEED_VERSION;
     const activeVariants = existingVariants.filter((v) => !v.deletedAt);
     const hasActiveDrugs = activeVariants.some((v) => (v.category || 'drug') === 'drug');
     const hasActiveCosmetics = activeVariants.some((v) => v.category === 'cosmetic');
+    const hasExistingImported = activeVariants.some((v) => v.source === 'import');
+    const hasMisclassifiedImported = activeVariants.some((v) => v.source === 'import' && isMisclassifiedHostedVariant(v));
 
-    let totalAdded = 0;
-    let totalEnriched = 0;
-    /** @type {string[]} */
-    const loadedSources = [];
     const encoder = new TextEncoder();
+    /** @type {Array<{ src: typeof HOSTED_CATALOG_SOURCES[number], rows: any[], hash: string, prevHash: string, needsApply: boolean }>} */
+    const fetchedSources = [];
 
     for (const src of HOSTED_CATALOG_SOURCES) {
       let res = null;
       try {
-        res = await fetcher(src.url, { cache: force ? 'no-cache' : 'default' });
+        res = await fetcher(src.url, { cache: force || needsVersionResync ? 'no-cache' : 'default' });
       } catch {
         continue;
       }
@@ -745,9 +785,86 @@ export async function seedHostedCatalogsIfNeeded(opts = {}) {
       const hash = await sha256Hex(encoder.encode(rawText));
       const prevHash = await getSetting(src.settingKey, '');
       const categoryEmpty = src.defaultCategory === 'cosmetic' ? !hasActiveCosmetics : !hasActiveDrugs;
+      const needsApply = force || needsVersionResync || hasMisclassifiedImported || categoryEmpty || prevHash !== hash;
+      fetchedSources.push({ src, rows, hash, prevHash, needsApply });
+    }
 
-      loadedSources.push(src.key);
-      if (!force && !categoryEmpty && prevHash === hash) continue;
+    const loadedSources = fetchedSources.map((f) => f.src.key);
+    if (fetchedSources.length === 0) {
+      return { ok: true, seeded: false, added: 0, enriched: 0, sources: [] };
+    }
+
+    const anyToApply = fetchedSources.some((f) => f.needsApply);
+    if (!anyToApply) {
+      return { ok: true, seeded: false, added: 0, enriched: 0, sources: loadedSources };
+    }
+    opts.onSyncStart?.();
+
+    /** @type {Map<string, any>} */
+    const preservedByCode = new Map();
+    /** @type {Map<string, any>} */
+    const preservedByKey = new Map();
+
+    // Cleanly reset stale v1 imported records (or misclassified MED_/COS_ imported rows) before re-seeding
+    const shouldPurgeStale = (needsVersionResync && hasExistingImported) || hasMisclassifiedImported;
+    if (shouldPurgeStale) {
+      const fetchedCats = new Set(fetchedSources.map((f) => f.src.defaultCategory));
+      const removeIds = new Set();
+      for (const v of existingVariants) {
+        if (v.deletedAt || v.source !== 'import') continue;
+        const cat = v.category || 'drug';
+        const code = String(v.brandCode || '').trim();
+        const matchesFetchedCat = fetchedCats.has(cat) ||
+          (/^med[-_]/i.test(code) && fetchedCats.has('drug')) ||
+          (/^cos[-_]/i.test(code) && fetchedCats.has('cosmetic'));
+        const shouldDrop = (needsVersionResync && matchesFetchedCat) || isMisclassifiedHostedVariant(v);
+        if (!shouldDrop) continue;
+
+        removeIds.add(v.id);
+        const snap = {
+          id: v.id,
+          createdAt: v.createdAt,
+          bookmarked: Boolean(v.bookmarked),
+          ...(v.notes ? { notes: v.notes } : {}),
+          ...(v.imageId ? { imageId: v.imageId } : {}),
+          ...(v.imageStatus ? { imageStatus: v.imageStatus } : {}),
+          ...(v.flagReason ? { flagReason: v.flagReason } : {}),
+          ...(v.aiImageStatus ? { aiImageStatus: v.aiImageStatus } : {}),
+          ...(v.aiConfidence !== undefined && v.aiConfidence !== null ? { aiConfidence: v.aiConfidence } : {}),
+          ...(v.aiDetectedText ? { aiDetectedText: v.aiDetectedText } : {}),
+          ...(v.aiReason ? { aiReason: v.aiReason } : {}),
+          ...(v.aiAuditedAt ? { aiAuditedAt: v.aiAuditedAt } : {}),
+          ...(v.forceComplete ? { forceComplete: true } : {})
+        };
+        const normCode = code ? normalizeText(code) : '';
+        if (normCode && !preservedByCode.has(normCode)) preservedByCode.set(normCode, snap);
+        if (v.activeDedupeKey && !preservedByKey.has(v.activeDedupeKey)) preservedByKey.set(v.activeDedupeKey, snap);
+      }
+
+      if (removeIds.size > 0) {
+        const keptBrandIds = new Set(
+          existingVariants.filter((v) => !removeIds.has(v.id)).map((v) => v.brandId)
+        );
+        /** @type {Array<{ store: string, op: 'delete', key: string }>} */
+        const purgeOps = [];
+        for (const id of removeIds) {
+          purgeOps.push({ store: 'variants', op: 'delete', key: id });
+          purgeOps.push({ store: 'drugs', op: 'delete', key: id });
+        }
+        for (const b of existingBrands) {
+          if (!keptBrandIds.has(b.id)) {
+            purgeOps.push({ store: 'brands', op: 'delete', key: b.id });
+          }
+        }
+        await runAtomicBatch(['brands', 'variants', 'drugs'], purgeOps);
+      }
+    }
+
+    let totalAdded = 0;
+    let totalEnriched = 0;
+
+    for (const item of fetchedSources) {
+      if (!item.needsApply && !shouldPurgeStale) continue;
 
       const [brands, variants, classes, indications] = await Promise.all([
         getAll('brands'),
@@ -755,22 +872,30 @@ export async function seedHostedCatalogsIfNeeded(opts = {}) {
         getAll('drugClasses'),
         getAll('indications')
       ]);
-      const plan = planImport(rows, { brands, variants, classes, indications }, {
-        defaultCategory: src.defaultCategory,
-        mode: 'merge'
+      const plan = planImport(item.rows, { brands, variants, classes, indications }, {
+        defaultCategory: item.src.defaultCategory,
+        mode: 'merge',
+        strictCategory: true,
+        allowMultiSkuBrandCodes: true
       });
 
       if (plan.newVariants.length > 0 || plan.enrichments.length > 0) {
-        const resCommit = await commitImportPlan(plan, new Map(), new Set(), undefined, { mode: 'merge' });
+        const resCommit = await commitImportPlan(plan, new Map(), new Set(), undefined, {
+          mode: 'merge',
+          preservedByCode,
+          preservedByKey
+        });
         if (resCommit?.ok) {
           totalAdded += resCommit.added || 0;
           totalEnriched += resCommit.enriched || 0;
         }
       }
 
-      await setSetting(src.settingKey, hash);
-      await setSetting('hostedCatalogLastSyncAt', Date.now());
+      await setSetting(item.src.settingKey, item.hash);
     }
+
+    await setSetting(HOSTED_SEED_VERSION_KEY, HOSTED_CATALOG_SEED_VERSION);
+    await setSetting('hostedCatalogLastSyncAt', Date.now());
 
     return {
       ok: true,

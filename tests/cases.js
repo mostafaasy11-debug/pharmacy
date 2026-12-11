@@ -1120,6 +1120,65 @@ test('normalizeUnit equates "500 mg" and "500mg" and "1 gm" -> "1g"', () => {
       assertEq(q.revealDetail.alternativeActiveIngredient, correctObj.activeIngredient);
     }
   });
+
+  test('Hosted & manual MED_ imports never misclassify drugs as cosmetics or drop multi-SKU MED_ rows', () => {
+    const emptyDb = { brands: [], variants: [], classes: [], indications: [] };
+    const medRows = [
+      {
+        'Medicine ID': 'MED_2800',
+        'Brand Name': 'Acetylcysteine',
+        Strength: '200 mg',
+        'Dosage Form': 'Sachets',
+        'Active Ingredient': 'Acetylcysteine',
+        'Drug Class': 'Mucolytic',
+        Category: 'Respiratory',
+        'Pharmacist Counseling Tip': 'Dissolve in water after meals',
+        'Image Filename': 'MED_2800.webp'
+      },
+      {
+        'Medicine ID': 'MED_2801',
+        'Brand Name': 'Acetylcysteine',
+        Strength: '600 mg',
+        'Dosage Form': 'Sachets',
+        'Active Ingredient': 'Acetylcysteine',
+        'Drug Class': 'Mucolytic',
+        Category: 'Respiratory',
+        'Pharmacist Counseling Tip': 'Take once daily',
+        'Image Filename': 'MED_2801.webp'
+      },
+      {
+        'Medicine ID': 'MED_2802',
+        'Brand Name': 'Acetylcysteine',
+        Strength: '600 mg',
+        'Dosage Form': 'Sachets',
+        'Active Ingredient': 'Acetylcysteine',
+        'Drug Class': 'Mucolytic',
+        Category: 'Skin Care',
+        'Sub-Line': 'Effervescent',
+        'Image Filename': 'MED_2802.webp'
+      }
+    ];
+
+    // Strict hosted medicines import: all 3 stay strictly drug, zero dropped or conflicted
+    const strictPlan = planImport(medRows, emptyDb, {
+      defaultCategory: 'drug',
+      mode: 'merge',
+      strictCategory: true,
+      allowMultiSkuBrandCodes: true
+    });
+    assertEq(strictPlan.rejected.length, 0);
+    assertEq(strictPlan.conflicts.length, 0);
+    assertEq(strictPlan.duplicatesSkipped, 0);
+    assertEq(strictPlan.newVariants.length, 3);
+    assertEq(strictPlan.newVariants.every((v) => v.category === 'drug'), true);
+    assertEq(new Set(strictPlan.newVariants.map((v) => v.dedupeKey)).size, 3);
+
+    // Manual import with defaultCategory='drug' also keeps MED_ rows in drug & keeps multi-SKU variants
+    const manualPlan = planImport(medRows, emptyDb, { defaultCategory: 'drug', mode: 'merge' });
+    assertEq(manualPlan.conflicts.length, 0);
+    assertEq(manualPlan.newVariants.length, 3);
+    assertEq(manualPlan.newVariants.every((v) => v.category === 'drug'), true);
+  });
 }
 import { DICT, getLang, setLang, toggleLang, t } from '../src/ui/i18n/i18n.js';
 import { getModeLabel, getQuestionPrompt, localizeQuizOption } from '../src/domain/quiz.js';

@@ -38,7 +38,8 @@ export const EN = {
   storage: {
     fallbackBanner: 'Local storage is unavailable in this preview. Running in temporary memory mode; data will not persist after closing.',
     updateReady: 'A new app update is available.',
-    updateNow: 'Update Now'
+    updateNow: 'Update Now',
+    syncingCatalog: 'Syncing medicines & cosmetics database in the background...'
   },
   common: {
     notEntered: 'Not entered',

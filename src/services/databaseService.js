@@ -114,6 +114,7 @@ export async function syncDrugsStoreIfNeeded() {
       !cur ||
       cur.updatedAt !== it.updatedAt ||
       cur.brandName !== it.brandName ||
+      cur.category !== it.category ||
       cur.brandCode !== it.brandCode ||
       cur.cosmeticBrand !== it.cosmeticBrand ||
       cur.subLine !== it.subLine ||

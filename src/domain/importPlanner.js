@@ -98,6 +98,8 @@ function parseOptionalBool(val) {
 
 export function planImport(rawRows, currentDb, opts = {}) {
   const defaultCategory = opts.defaultCategory || 'drug';
+  const strictCategory = Boolean(opts.strictCategory);
+  const allowMultiSkuBrandCodes = Boolean(opts.allowMultiSkuBrandCodes);
   const availImgs = opts.availableImageNames || new Set();
   const mode = opts.mode === 'replace' ? 'replace' : 'merge';
 
@@ -109,6 +111,7 @@ export function planImport(rawRows, currentDb, opts = {}) {
   const brandByKey = new Map(activeBrands.map((b) => [b.nameKey, b]));
   const variantByKey = new Map(activeVariants.map((v) => [v.activeDedupeKey, v]));
   const seenInBatch = new Set();
+  const seenDedupeCode = new Map();
 
   const plan = {
     mode,
@@ -153,18 +156,26 @@ export function planImport(rawRows, currentDb, opts = {}) {
       if (res.convertedEmpty) plan.convertedEmptyCount++;
     }
 
+    const isMedId = Boolean(clean.brandCode && /^med[-_]/i.test(clean.brandCode));
+    const isCosId = Boolean(clean.brandCode && /^cos[-_]/i.test(clean.brandCode));
     const hasCosmeticCols = Boolean(
       r.hasProductNameCol ||
       clean.cosmeticBrand ||
       clean.subLine ||
-      clean.targetType ||
-      clean.counselingTip
+      clean.targetType
     );
     let category = defaultCategory;
-    if (rawCatNorm === 'cosmetic' || rawCatNorm === 'cosmetics') category = 'cosmetic';
-    else if (rawCatNorm === 'drug' || rawCatNorm === 'drugs') category = 'drug';
-    else if (hasCosmeticCols || isCosmeticCategoryName(clean.broadCategory)) category = 'cosmetic';
+    if (!strictCategory) {
+      if (rawCatNorm === 'cosmetic' || rawCatNorm === 'cosmetics') category = 'cosmetic';
+      else if (rawCatNorm === 'drug' || rawCatNorm === 'drugs') category = 'drug';
+      else if (isCosId) category = 'cosmetic';
+      else if (isMedId && defaultCategory !== 'cosmetic') category = 'drug';
+      else if (hasCosmeticCols || isCosmeticCategoryName(clean.broadCategory)) category = 'cosmetic';
+    }
 
+    if (category === 'drug') {
+      clean.cosmeticBrand = undefined;
+    }
     if (category === 'cosmetic' && clean.targetType && !clean.drugClass) {
       clean.drugClass = clean.targetType;
     }
@@ -179,10 +190,11 @@ export function planImport(rawRows, currentDb, opts = {}) {
       plan.unmatchedImages.push({ rowNum, brandName, imageFilename: clean.imageFilename });
     }
 
-    // Drugs enforce 1:1 Brand <-> Medicine ID; Cosmetics use SKU-level Product IDs per variant
-    if (category === 'drug') {
+    // Hosted catalogs and SKU-level MED_ sheets assign one ID per variant row;
+    // keep CODE_ON_OTHER_BRAND protection for manual imports without dropping multi-SKU variants of the same drug brand.
+    if (category === 'drug' && !allowMultiSkuBrandCodes) {
       const codeCheck = validateBrandCode(workingBrands, brandName, clean.brandCode);
-      if (!codeCheck.ok) {
+      if (!codeCheck.ok && !(isMedId && codeCheck.reason === 'BRAND_HAS_OTHER_CODE')) {
         plan.conflicts.push({
           rowNum, type: 'BRAND_CODE', brandName,
           existing: codeCheck.conflictWith, incoming: clean.brandCode,
@@ -192,7 +204,10 @@ export function planImport(rawRows, currentDb, opts = {}) {
       }
     }
 
-    const bKey = buildScopedBrandKey(brandName, category, clean.cosmeticBrand);
+    let bKey = buildScopedBrandKey(brandName, category, clean.cosmeticBrand);
+    if (strictCategory && category === 'cosmetic' && !clean.cosmeticBrand) {
+      bKey = `cosmetic::${bKey}`;
+    }
     if (!brandByKey.has(bKey)) {
       const nb = {
         name: brandName,
@@ -205,17 +220,37 @@ export function planImport(rawRows, currentDb, opts = {}) {
       plan.newBrands.push(nb);
     }
 
-    const dedupeKey = buildScopedDedupeKey(brandName, clean.strength, clean.dosageForm, category, clean.cosmeticBrand);
+    let dedupeKey = buildScopedDedupeKey(brandName, clean.strength, clean.dosageForm, category, clean.cosmeticBrand);
+    if (strictCategory && category === 'cosmetic' && !clean.cosmeticBrand) {
+      dedupeKey = `cosmetic:|${dedupeKey}`;
+    }
+    const normCode = clean.brandCode ? normalizeText(clean.brandCode) : '';
     if (seenInBatch.has(dedupeKey)) {
-      plan.duplicatesSkipped++;
-      return;
+      const prevCode = seenDedupeCode.get(dedupeKey) || '';
+      if (normCode && normCode !== prevCode) {
+        const disambiguated = `${dedupeKey}#${normCode}`;
+        if (seenInBatch.has(disambiguated)) {
+          plan.duplicatesSkipped++;
+          return;
+        }
+        dedupeKey = disambiguated;
+      } else {
+        plan.duplicatesSkipped++;
+        return;
+      }
     }
     seenInBatch.add(dedupeKey);
+    seenDedupeCode.set(dedupeKey, normCode);
 
-    const existing = variantByKey.get(dedupeKey);
+    let existing = variantByKey.get(dedupeKey);
+    if (existing && strictCategory && (existing.category || 'drug') !== category) {
+      dedupeKey = `${category}:${dedupeKey}${normCode ? `#${normCode}` : ''}`;
+      existing = variantByKey.get(dedupeKey);
+    }
     const incomingObj = {
       rowNum,
       brandName,
+      brandKey: bKey,
       brandCode: clean.brandCode,
       cosmeticBrand: clean.cosmeticBrand,
       subLine: clean.subLine,
