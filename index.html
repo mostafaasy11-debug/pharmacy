@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0E7C72" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://generativelanguage.googleapis.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="مدرّب الأدوية" />
+  <title>مدرّب الأدوية — PharmTrainer</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./src/ui/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/ui/styles/base.css" />
+  <link rel="stylesheet" href="./src/ui/styles/components.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <div class="boot-skeleton">
+      <div class="skeleton-box" style="height:48px;width:60%;margin-bottom:16px;"></div>
+      <div class="skeleton-box" style="height:140px;margin-bottom:12px;"></div>
+      <div class="skeleton-box" style="height:88px;"></div>
+    </div>
+  </div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <script src="./src/bootGuard.js"></script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

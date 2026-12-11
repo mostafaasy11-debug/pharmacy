@@ -1,0 +1,16 @@
+{
+  "name": "pharmtrainer",
+  "version": "8.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PharmTrainer — offline-first pharmacy brand-name trainer (zero-build PWA).",
+  "scripts": {
+    "test": "node tests/run.mjs && node tests/services.mjs",
+    "test:unit": "node tests/run.mjs",
+    "test:services": "node tests/services.mjs",
+    "check": "node scripts/check-imports.mjs",
+    "build": "node scripts/build-sw.mjs",
+    "serve": "python3 -m http.server 8080"
+  },
+  "license": "UNLICENSED"
+}

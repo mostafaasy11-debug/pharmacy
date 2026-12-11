@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PharmTrainer — Unit Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 20px; background: #0A1110; color: #E9F2F0; }
+    .pass { color: #4AD08A; } .fail { color: #FF6B6B; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>PharmTrainer Unit Tests</h1>
+  <ul id="results"></ul>
+  <p id="summary"></p>
+  <!-- Tests live in cases.js (shared with Node: `node tests/run.mjs`). -->
+  <script type="module">
+    import { defineTests } from './cases.js';
+    const list = document.getElementById('results');
+    let passed = 0, failed = 0;
+    function test(name, fn) {
+      const li = document.createElement('li');
+      try { fn(); passed++; li.className = 'pass'; li.textContent = 'PASS: ' + name; }
+      catch (e) { failed++; li.className = 'fail'; li.textContent = 'FAIL: ' + name + ' -> ' + e.message; }
+      list.appendChild(li);
+    }
+    function assertEq(a, b) { if (a !== b) throw new Error(`Expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); }
+    defineTests(test, assertEq);
+    document.getElementById('summary').textContent = `Total: ${passed} passed, ${failed} failed`;
+  </script>
+</body>
+</html>

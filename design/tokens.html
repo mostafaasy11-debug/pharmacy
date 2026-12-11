@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>مدرّب الأدوية — معاينة نظام التصميم (P0)</title>
+  <style>
+    :root {
+      --bg: #F5F8F7;
+      --surface: #FFFFFF;
+      --surface-2: #EEF3F2;
+      --border: #DDE6E4;
+      --text: #0F1B19;
+      --text-2: #4B5F5B;
+      --text-3: #7A8C88;
+      --primary: #0E7C72;
+      --primary-soft: #DDF3F0;
+      --on-primary: #FFFFFF;
+      --success: #1A8F4D;
+      --success-soft: #E3F6EB;
+      --error: #D93636;
+      --error-soft: #FDEAEA;
+      --warning: #B76E00;
+      --warning-soft: #FEF4E2;
+      --ice: #2E7BE6;
+      --ice-soft: #E5F0FF;
+      --shadow: 0 1px 2px rgba(15,27,25,.06), 0 8px 24px rgba(15,27,25,.06);
+      --r-ctrl: 14px;
+      --r-card: 18px;
+      --r-sheet: 28px;
+      --r-pill: 999px;
+      --font-ar: "SF Arabic", "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+      --font-en: Inter, system-ui, -apple-system, sans-serif;
+      --ease: cubic-bezier(.2, .8, .2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0A1110;
+      --surface: #111B19;
+      --surface-2: #172421;
+      --border: #243532;
+      --text: #E9F2F0;
+      --text-2: #A5B8B4;
+      --text-3: #738683;
+      --primary: #2FBFB0;
+      --primary-soft: #12332F;
+      --on-primary: #04201C;
+      --success: #4AD08A;
+      --success-soft: #113022;
+      --error: #FF6B6B;
+      --error-soft: #361717;
+      --warning: #F2B35B;
+      --warning-soft: #332510;
+      --ice: #6AA8FF;
+      --ice-soft: #122640;
+      --shadow: none;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ar);
+      font-size: 16px;
+      line-height: 1.625;
+      -webkit-font-smoothing: antialiased;
+      transition: background 200ms var(--ease), color 200ms var(--ease);
+    }
+
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-size: 22px;
+      line-height: 30px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 13px;
+      line-height: 19px;
+      color: var(--text-2);
+      margin: 0;
+    }
+
+    .section-title {
+      font-size: 17px;
+      line-height: 26px;
+      font-weight: 600;
+      margin: 0 0 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+
+    .swatch {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface-2);
+    }
+
+    .swatch-color {
+      height: 44px;
+    }
+
+    .swatch-meta {
+      padding: 8px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .swatch-meta b { display: block; color: var(--text); }
+    .swatch-meta span { color: var(--text-2); font-family: var(--font-en); direction: ltr; display: inline-block; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      height: 52px;
+      min-width: 44px;
+      padding: 0 18px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 90ms var(--ease), opacity 120ms var(--ease);
+    }
+
+    .btn:active { transform: scale(.97); }
+    .btn-primary { background: var(--primary); color: var(--on-primary); }
+    .btn-tonal { background: var(--primary-soft); color: var(--primary); }
+    .btn-ghost { background: transparent; color: var(--text); border-color: var(--border); }
+
+    .input {
+      width: 100%;
+      height: 52px;
+      padding: 0 14px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 16px;
+      outline: none;
+    }
+
+    .input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary);
+    }
+
+    .drug-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: var(--r-card);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .thumb {
+      width: 64px;
+      height: 64px;
+      border-radius: 14px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-en);
+      font-size: 24px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .drug-info { flex: 1; min-width: 0; }
+    .drug-name {
+      font-family: var(--font-en);
+      font-weight: 700;
+      font-size: 17px;
+      line-height: 24px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+
+    .drug-sub {
+      font-size: 14px;
+      color: var(--text-2);
+      font-family: var(--font-en);
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .chip {
+      font-size: 12px;
+      line-height: 18px;
+      padding: 3px 10px;
+      border-radius: var(--r-pill);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 600;
+    }
+
+    .chip-class { background: var(--surface-2); color: var(--text-2); }
+    .chip-ice { background: var(--ice-soft); color: var(--ice); }
+    .chip-missing {
+      background: transparent;
+      color: var(--text-3);
+      border: 1px dashed var(--border);
+    }
+
+    .quiz-opt {
+      width: 100%;
+      min-height: 56px;
+      padding: 12px 14px;
+      border-radius: var(--r-ctrl);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      margin-top: 8px;
+    }
+
+    .quiz-opt.correct {
+      background: var(--success-soft);
+      border-color: var(--success);
+      color: var(--success);
+    }
+
+    .badge-letter {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-en);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .type-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .type-row:last-child { border-bottom: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <svg width="44" height="44" viewBox="0 0 64 64" fill="none" aria-label="شعار مدرّب الأدوية">
+          <rect width="64" height="64" rx="16" fill="#0E7C72"/>
+          <g transform="rotate(-35 32 32)">
+            <rect x="20" y="10" width="24" height="44" rx="12" fill="#FFFFFF"/>
+            <path d="M20 32H44V42C44 48.6274 38.6274 54 32 54C25.3726 54 20 48.6274 20 42V32Z" fill="#6AA8FF"/>
+          </g>
+          <path d="M47 13L48.8 17.2L53 19L48.8 20.8L47 25L45.2 20.8L41 19L45.2 17.2L47 13Z" fill="#DDF3F0"/>
+        </svg>
+        <div>
+          <h1 class="brand-title">مدرّب الأدوية</h1>
+          <p class="brand-sub">معاينة نظام التصميم — المرحلة P0</p>
+        </div>
+      </div>
+      <button class="btn btn-tonal" id="themeBtn" type="button">تبديل المظهر</button>
+    </header>
+
+    <section class="card">
+      <h2 class="section-title">1. لوحة الألوان (Color Tokens)</h2>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch-color" style="background:var(--primary)"></div><div class="swatch-meta"><b>Primary</b><span>#0E7C72 / #2FBFB0</span></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--ice)"></div><div class="swatch-meta"><b>Ice (ثلاجة)</b><span>#2E7BE6 / #6AA8FF</span></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--success)"></div><div class="swatch-meta"><b>Success</b><span>#1A8F4D / #4AD08A</span></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--error)"></div><div class="swatch-meta"><b>Error</b><span>#D93636 / #FF6B6B</span></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--warning)"></div><div class="swatch-meta"><b>Warning</b><span>#B76E00 / #F2B35B</span></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:var(--surface-2)"></div><div class="swatch-meta"><b>Surface 2</b><span>#EEF3F2 / #172421</span></div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">2. الأزرار وحقول الإدخال</h2>
+      <div class="btn-row" style="margin-bottom:14px;">
+        <button class="btn btn-primary" type="button">ابدأ التدريب</button>
+        <button class="btn btn-tonal" type="button">استيراد دفعة</button>
+        <button class="btn btn-ghost" type="button">إلغاء</button>
+      </div>
+      <input class="input" type="search" placeholder="ابحث بالاسم التجاري، المادة الفعالة، أو Medicine ID..." />
+    </section>
+
+    <section>
+      <h2 class="section-title">3. بطاقات الأدوية (RTL + LTR + ثلاجة + حقول ناقصة)</h2>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="drug-row">
+          <div class="thumb">M</div>
+          <div class="drug-info">
+            <div><bdi class="drug-name">Mixtard 30/70</bdi></div>
+            <div class="drug-sub">100 IU/ml · Suspension Vial</div>
+            <div class="chips">
+              <span class="chip chip-class">Premixed Insulin</span>
+              <span class="chip chip-ice">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
+                يحفظ في الثلاجة
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="drug-row">
+          <div class="thumb">A</div>
+          <div class="drug-info">
+            <div><bdi class="drug-name">Actifast</bdi></div>
+            <div class="drug-sub">50 mg · Tablets</div>
+            <div class="chips">
+              <span class="chip chip-class">NSAIDs</span>
+              <span class="chip chip-missing">+ إضافة الاستخدام</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">4. معاينة بطاقة سؤال في التدريب</h2>
+      <p style="margin:0 0 8px; color:var(--text-2); font-size:14px;">ما هو التصنيف الدوائي للدواء التالي؟</p>
+      <div style="font-size:22px; font-weight:700; margin-bottom:10px;"><bdi class="drug-name">Augmentin 1 gm</bdi></div>
+      <div class="quiz-opt correct">
+        <span class="badge-letter">A</span>
+        <span>Penicillin + Beta-lactamase Inhibitor</span>
+      </div>
+      <div class="quiz-opt">
+        <span class="badge-letter">B</span>
+        <span>Macrolide Antibiotic</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">5. سلم الخطوط (Typography Scale)</h2>
+      <div class="type-row" style="font-size:30px; line-height:38px; font-weight:700;">عنوان رئيسي 30/38</div>
+      <div class="type-row" style="font-size:22px; line-height:30px; font-weight:700;">عنوان شاشة 22/30</div>
+      <div class="type-row" style="font-size:17px; line-height:26px; font-weight:600;">عنوان فرعي 17/26</div>
+      <div class="type-row" style="font-size:16px; line-height:26px;">نص أساسي للقراءة المريحة 16/26</div>
+      <div class="type-row tabular" style="font-size:13px; line-height:19px; color:var(--text-2);">تسمية وإحصائيات 13/19 — الدقة: 94.5% (120/127)</div>
+    </section>
+  </div>
+
+  <script>
+    const btn = document.getElementById('themeBtn');
+    btn.addEventListener('click', () => {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', next);
+    });
+  </script>
+</body>
+</html>
